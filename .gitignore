@@ -1,0 +1,13 @@
+# Local AI mentor instructions (never commit)
+AGENTS.md
+
+# Composer & tool caches
+/vendor/
+.phpunit.result.cache
+.phpstan.cache
+
+# Environment & OS files
+.env
+.env.*
+.DS_Store
+*.log
