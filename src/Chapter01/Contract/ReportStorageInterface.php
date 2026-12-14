@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Chapter01\Contract;
 
+use DateTimeImmutable;
+
 /**
  * 整形済みレポートの保存先を抽象化するインターフェース（DIP）。
  *
@@ -14,4 +16,5 @@ namespace App\Chapter01\Contract;
 interface ReportStorageInterface
 {
     // TODO: レポートを保存するメソッドシグネチャを定義する
+    public function save(string $yearMonth, DateTimeImmutable $generatedAt, string $extension, string $contents): string;
 }
