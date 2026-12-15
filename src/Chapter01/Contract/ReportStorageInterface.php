@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chapter01\Contract;
 
+use App\Chapter01\Domain\ReportDestination;
 use DateTimeImmutable;
 
 /**
@@ -12,5 +13,5 @@ use DateTimeImmutable;
 interface ReportStorageInterface
 {
     // レポートを保存するメソッドシグネチャを定義する
-    public function save(string $yearMonth, DateTimeImmutable $generatedAt, string $extension, string $contents): string;
+    public function save(string $yearMonth, DateTimeImmutable $generatedAt, string $extension, string $contents): ReportDestination;
 }

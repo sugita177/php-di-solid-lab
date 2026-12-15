@@ -14,6 +14,7 @@ use App\Chapter01\Domain\Order;
 use App\Chapter01\Domain\OrderStatus;
 use App\Chapter01\Domain\SalesReport;
 use App\Chapter01\Domain\SalesReportCalculator;
+use App\Chapter01\Domain\ReportDestination;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -48,22 +49,22 @@ final class MonthlySalesReportGeneratorTest extends TestCase
                 DateTimeImmutable $generatedAt,
                 string $extension,
                 string $contents,
-            ): string {
+            ): ReportDestination {
                 $this->savedYearMonth = $yearMonth;
                 $this->savedAt = $generatedAt;
                 $this->savedExtension = $extension;
                 $this->savedContents = $contents;
 
-                return sprintf('/fake/%s_%s.%s', $yearMonth, $generatedAt->format('Ymd_His'), $extension);
+                return new ReportDestination(sprintf('/fake/%s_%s.%s', $yearMonth, $generatedAt->format('Ymd_His'), $extension));
             }
         };
 
         $notifier = new class implements NotifierInterface {
             public int $callCount = 0;
             public ?SalesReport $notifiedReport = null;
-            public ?string $notifiedDestination = null;
+            public ?ReportDestination $notifiedDestination = null;
 
-            public function notifyReportGenerated(SalesReport $report, string $destination): void
+            public function notifyReportGenerated(SalesReport $report, ReportDestination $destination): void
             {
                 $this->callCount++;
                 $this->notifiedReport = $report;
@@ -88,10 +89,10 @@ final class MonthlySalesReportGeneratorTest extends TestCase
         self::assertSame(9_000, $result->report->subtotal);
         self::assertSame(900, $result->report->tax);
         self::assertSame(9_900, $result->report->grandTotal);
-        self::assertSame('/fake/2026-12_20261214_102030.csv', $result->destination);
+        self::assertEquals(new ReportDestination('/fake/2026-12_20261214_102030.csv'), $result->destination);
         self::assertSame(1, $notifier->callCount);
         self::assertSame($result->report, $notifier->notifiedReport); 
-        self::assertSame('/fake/2026-12_20261214_102030.csv', $notifier->notifiedDestination);
+        self::assertEquals(new ReportDestination('/fake/2026-12_20261214_102030.csv'), $notifier->notifiedDestination);
         self::assertSame('2026-12', $storage->savedYearMonth);
         self::assertSame($fixedNow, $storage->savedAt);
         self::assertSame('csv', $storage->savedExtension);
@@ -100,10 +101,6 @@ final class MonthlySalesReportGeneratorTest extends TestCase
 
     public function testSwitchesOutputFormatViaMethodInjection(): void
     {
-        // TODO: 上記のヘルパー ($this->createOrderProviderStub, $this->createClockStub, $this->createFormatterStub) と
-        //       $storage スパイを使って、同じ $generator に対して
-        //       1回目: 'csv' の Formatter、2回目: 'json' の Formatter を渡したとき、
-        //       保存される拡張子と内容が切り替わることを検証してください。
         // Arrange: スタブ（入力を返す代役）を用意
         $fixedNow = new DateTimeImmutable('2026-12-14 10:20:30');
         $orderProvider = $this->createOrderProviderStub([
@@ -126,18 +123,18 @@ final class MonthlySalesReportGeneratorTest extends TestCase
                 DateTimeImmutable $generatedAt,
                 string $extension,
                 string $contents,
-            ): string {
+            ): ReportDestination {
                 $this->savedYearMonth = $yearMonth;
                 $this->savedAt = $generatedAt;
                 $this->savedExtension = $extension;
                 $this->savedContents = $contents;
 
-                return sprintf('/fake/%s_%s.%s', $yearMonth, $generatedAt->format('Ymd_His'), $extension);
+                return new ReportDestination(sprintf('/fake/%s_%s.%s', $yearMonth, $generatedAt->format('Ymd_His'), $extension));
             }
         };
 
         $notifier = new class implements NotifierInterface {
-            public function notifyReportGenerated(SalesReport $report, string $destination): void {}
+            public function notifyReportGenerated(SalesReport $report, ReportDestination $destination): void {}
         };
 
         $generator = new MonthlySalesReportGenerator(
@@ -152,7 +149,7 @@ final class MonthlySalesReportGeneratorTest extends TestCase
         $resultCsv = $generator->generate('2026-12', $formatterCsv);
 
         // Assert:
-        self::assertSame('/fake/2026-12_20261214_102030.csv', $resultCsv->destination);
+        self::assertEquals(new ReportDestination('/fake/2026-12_20261214_102030.csv'), $resultCsv->destination);
         self::assertSame('2026-12', $storage->savedYearMonth);
         self::assertSame($fixedNow, $storage->savedAt);
         self::assertSame('csv', $storage->savedExtension);
@@ -162,7 +159,7 @@ final class MonthlySalesReportGeneratorTest extends TestCase
         $resultJson = $generator->generate('2027-01', $formatterJson);
 
         // Assert:
-        self::assertSame('/fake/2027-01_20261214_102030.json', $resultJson->destination);
+        self::assertEquals(new ReportDestination('/fake/2027-01_20261214_102030.json'), $resultJson->destination);
         self::assertSame('2027-01', $storage->savedYearMonth);
         self::assertSame($fixedNow, $storage->savedAt);
         self::assertSame('json', $storage->savedExtension);
@@ -171,9 +168,6 @@ final class MonthlySalesReportGeneratorTest extends TestCase
 
     public function testDoesNotNotifyWhenStorageFails(): void
     {
-        // TODO: save() で `throw new RuntimeException('disk full');` する匿名クラスを作り、
-        //       `$this->expectException(RuntimeException::class);` を設定したうえで
-        //       try-finally などで $notifier->callCount が 0 であることを検証してください。
         // Arrange: スタブ（入力を返す代役）を用意
         $fixedNow = new DateTimeImmutable('2026-12-14 10:20:30');
         $orderProvider = $this->createOrderProviderStub([
@@ -190,7 +184,7 @@ final class MonthlySalesReportGeneratorTest extends TestCase
                 DateTimeImmutable $generatedAt,
                 string $extension,
                 string $contents,
-            ): string {
+            ): ReportDestination {
                 throw new RuntimeException('disk full');
             }
         };
@@ -198,9 +192,9 @@ final class MonthlySalesReportGeneratorTest extends TestCase
         $notifier = new class implements NotifierInterface {
             public int $callCount = 0;
             public ?SalesReport $notifiedReport = null;
-            public ?string $notifiedDestination = null;
+            public ?ReportDestination $notifiedDestination = null;
 
-            public function notifyReportGenerated(SalesReport $report, string $destination): void
+            public function notifyReportGenerated(SalesReport $report, ReportDestination $destination): void
             {
                 $this->callCount++;
                 $this->notifiedReport = $report;
@@ -221,7 +215,7 @@ final class MonthlySalesReportGeneratorTest extends TestCase
 
         // Act:
         try {
-            $result = $generator->generate('2026-12', $formatter);
+            $generator->generate('2026-12', $formatter);
         } finally {
             // Assert
             self::assertSame(0, $notifier->callCount);

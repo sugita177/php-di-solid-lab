@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chapter01\Contract;
 
+use App\Chapter01\Domain\ReportDestination;
 use App\Chapter01\Domain\SalesReport;
 
 /**
@@ -11,5 +12,5 @@ use App\Chapter01\Domain\SalesReport;
  */
 interface NotifierInterface
 {
-    public function notifyReportGenerated(SalesReport $report, string $destination): void;
+    public function notifyReportGenerated(SalesReport $report, ReportDestination $destination): void;
 }
