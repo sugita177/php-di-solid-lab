@@ -11,7 +11,9 @@ use App\Chapter01\Domain\SalesReport;
  */
 interface ReportFormatterInterface
 {
-    // format メソッド（および必要なら拡張子取得メソッド）
+    /**
+     * @return string 整形済みのレポート本文
+     */
     public function format(SalesReport $report): string;
 
     public function extension(): string;
