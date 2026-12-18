@@ -7,25 +7,20 @@ namespace App\Chapter01\Infrastructure;
 use App\Chapter01\Contract\ReportStorageInterface;
 use App\Chapter01\Domain\ReportDestination;
 use DateTimeImmutable;
-use LogicException;
+use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * レポートをローカルファイルシステムへ保存するストレージ実装。
- *
- * TODO: 以下を考えて実装してください。
- * - コンストラクタで保存先ベースディレクトリ（`string $baseDirectory`）を受け取ることで、
- *   本番は `/tmp/sales-reports`、テスト時は一時ディレクトリを注入できるようにします。
- * - 末尾のスラッシュ有無に依存しないよう `rtrim($baseDirectory, '/')` などで正規化すると安全です。
- * - ディレクトリが存在しない場合は `mkdir(..., 0775, true)` で作成し、失敗時は `RuntimeException`。
- * - ファイル名は `report_{yearMonth}_{Ymd_His}.{extension}` として保存し、
- *   `new ReportDestination($outputPath)` を返します。
- */
+*/
 final readonly class LocalFileReportStorage implements ReportStorageInterface
 {
     public function __construct(
         private string $baseDirectory,
     ) {
-        // TODO: 空文字禁止などのガードが必要か検討する
+        if (trim($baseDirectory) === '') {
+            throw new InvalidArgumentException('ディクトリ名が空文字またはスペースのみになっています。');
+        }
     }
 
     public function save(
@@ -34,7 +29,24 @@ final readonly class LocalFileReportStorage implements ReportStorageInterface
         string $extension,
         string $contents,
     ): ReportDestination {
-        // TODO: ディレクトリ作成・ファイル書き込み・ReportDestination 返却を実装する
-        throw new LogicException('TODO: implement LocalFileReportStorage::save()');
+        // ディレクトリ作成
+        // すでにディレトリが存在しないかを確認し、ない場合は新規作成する
+        if (!is_dir($this->baseDirectory)) {
+                $isDirMaked = mkdir($this->baseDirectory, 0775, true);
+                if ($isDirMaked === false) {
+                    throw new RuntimeException("ディクレトリ作成に失敗しました。ディレクトリ名 : " . $this->baseDirectory);
+                }
+        }
+
+        // ファイル書き込み
+        $fileName = 'report_' . $yearMonth . '_' . $generatedAt->format('Ymd_His') . '.' . $extension;
+        $filePath = rtrim($this->baseDirectory, '/') . '/' . $fileName;
+        $isFileWritten = file_put_contents($filePath, $contents);
+        if ($isFileWritten === false) {
+            throw new RuntimeException('ファイルの書き込みに失敗しました。ファイル名 : ' . $filePath);
+        }
+
+        // ReportDestination 返却を実装する
+        return new ReportDestination($filePath);
     }
 }
