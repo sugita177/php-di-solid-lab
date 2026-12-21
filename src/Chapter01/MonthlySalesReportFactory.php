@@ -6,19 +6,21 @@ namespace App\Chapter01;
 
 use App\Chapter01\Application\MonthlySalesReportGenerator;
 use App\Chapter01\Contract\ReportFormatterInterface;
-use LogicException;
+use App\Chapter01\Domain\SalesReportCalculator;
+use App\Chapter01\Infrastructure\CsvReportFormatter;
+use App\Chapter01\Infrastructure\ErrorLogNotifier;
+use App\Chapter01\Infrastructure\HttpApiOrderProvider;
+use App\Chapter01\Infrastructure\JsonReportFormatter;
+use App\Chapter01\Infrastructure\LocalFileReportStorage;
+use App\Chapter01\Infrastructure\SystemClock;
+use App\Chapter01\Infrastructure\WebhookNotifier;
+use InvalidArgumentException;
 
 /**
  * 第1章のコンポジションルート（手動 DI の組み立て場所）。
  *
  * DI コンテナを使わない Pure PHP では、このようにアプリケーションの境界（ファクトリ / エントリーポイント）で
  * 設定値と依存オブジェクトを手動で `new` して組み立てます。
- *
- * TODO:
- * - 設定値（API URL, API Token, 保存先ディレクトリ, 通知チャネル, Webhook URL など）を引数で受け取り、
- *   適切な具象クラスを `new` して `MonthlySalesReportGenerator` を返すメソッドを実装してください。
- * - フォーマッター選択（`'csv'` / `'json'` -> `ReportFormatterInterface`）を解決するメソッドも
- *   ここ（コンポジションルート側）に用意すると、アプリケーションサービス内に `if` 分岐を持ち込まずに済みます。
  */
 final class MonthlySalesReportFactory
 {
@@ -29,13 +31,36 @@ final class MonthlySalesReportFactory
         string $notifyChannel,
         string $webhookUrl = '',
     ): MonthlySalesReportGenerator {
-        // TODO: 各具象クラスを組み立てて MonthlySalesReportGenerator を返す
-        throw new LogicException('TODO: implement MonthlySalesReportFactory::createGenerator()');
+        // 各具象クラスを組み立てて MonthlySalesReportGenerator を返す
+        $orderProvider = new HttpApiOrderProvider($apiBaseUrl, $apiToken);
+        $calculator = new SalesReportCalculator();
+        $storage = new LocalFileReportStorage($outputDirectory);
+        $notifier = match ($notifyChannel)
+        {
+            'webhook' => new WebhookNotifier($webhookUrl),
+            'log' => new ErrorLogNotifier(),
+            default => throw new InvalidArgumentException(
+                sprintf('Unsupported notification channel: %s', $notifyChannel)
+            )
+        };
+        $clock = new SystemClock();
+        
+        return new MonthlySalesReportGenerator(
+            $orderProvider, $calculator, $storage, $notifier, $clock
+        );
     }
 
     public function createFormatter(string $format): ReportFormatterInterface
     {
-        // TODO: 'csv' / 'json' に応じたフォーマッターを返し、未知の形式なら InvalidArgumentException を投げる
-        throw new LogicException('TODO: implement MonthlySalesReportFactory::createFormatter()');
+        // 'csv' / 'json' に応じたフォーマッターを返し、未知の形式なら InvalidArgumentException を投げる
+        $formatter = match ($format)
+        {
+            'csv' => new CsvReportFormatter(),
+            'json' => new JsonReportFormatter(),
+            default => throw new InvalidArgumentException(
+                sprintf('Unsupported format: %s', $format)
+            )
+        };
+        return $formatter;
     }
 }
