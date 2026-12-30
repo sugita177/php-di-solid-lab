@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Chapter02;
+
+use App\Chapter02\MiniContainer;
+use PHPUnit\Framework\TestCase;
+use Tests\Chapter02\Fixtures\GreetingInterface;
+use Tests\Chapter02\Fixtures\HelloGreeting;
+use Tests\Chapter02\Fixtures\InvokableController;
+use Tests\Chapter02\Fixtures\LeafDependency;
+use Tests\Chapter02\Fixtures\MidDependency;
+use Tests\Chapter02\Fixtures\TopService;
+
+/**
+ * MiniContainer の単体テスト。
+ *
+ * Step 1 -> Step 2 -> Step 3 -> Step 4 の順に、TODO 部分のテストを自分で埋めながら実装を進めてください。
+ * Fixtures クラスは `tests/Chapter02/Fixtures/` に用意してあります。
+ */
+final class MiniContainerTest extends TestCase
+{
+    // =========================================================================
+    // Step 1: 基本バインディングとオートワイヤリング
+    // =========================================================================
+
+    public function testResolvesConcreteClassWithoutExplicitBinding(): void
+    {
+        $container = new MiniContainer();
+
+        $leaf = $container->make(LeafDependency::class);
+
+        self::assertInstanceOf(LeafDependency::class, $leaf);
+        self::assertSame('leaf', $leaf->tag());
+    }
+
+    public function testAutowiresNestedConstructorDependencies(): void
+    {
+        // TopService::class を make() し、MidDependency -> LeafDependency まで自動解決されることを検証する
+        $container = new MiniContainer();
+
+        $topService = $container->make(TopService::class);
+
+        self::assertInstanceOf(TopService::class, $topService);
+        self::assertInstanceOf(MidDependency::class, $topService->mid);
+        self::assertInstanceOf(LeafDependency::class, $topService->mid->leaf);
+    }
+
+    public function testBindReturnsNewInstanceEachTime(): void
+    {
+        $container = new MiniContainer();
+        $container->bind(LeafDependency::class);
+
+        $first = $container->make(LeafDependency::class);
+        $second = $container->make(LeafDependency::class);
+
+        self::assertTrue($container->has(LeafDependency::class));
+        self::assertNotSame($first, $second);
+    }
+
+    public function testSingletonReturnsSameInstanceEachTime(): void
+    {
+        // singleton(LeafDependency::class) を登録し、2回 make() した結果が assertSame で同一インスタンスになることを検証する
+        $container = new MiniContainer();
+        $container->singleton(LeafDependency::class);
+
+        $first = $container->make(LeafDependency::class);
+        $second = $container->make(LeafDependency::class);
+
+        self::assertTrue($container->has(LeafDependency::class));
+        self::assertSame($first, $second);
+    }
+
+    public function testInstanceRegistersExistingObject(): void
+    {
+        // 先に new LeafDependency() を作り instance() で登録したあと、make() が同じインスタンスを返すことを検証する
+        $leaf = new LeafDependency();
+        $container = new MiniContainer();
+        $container->instance(LeafDependency::class, $leaf);
+        self::assertTrue($container->has(LeafDependency::class));
+        self::assertSame($leaf, $container->make(LeafDependency::class));
+    }
+
+    public function testBindsInterfaceToConcreteAndResolvesDependentClass(): void
+    {
+        // GreetingInterface::class に HelloGreeting::class を bind し、
+        // InvokableController::class を make() して動作することを検証する
+        $container = new MiniContainer();
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $controller = $container->make(InvokableController::class);
+        $leaf = new LeafDependency();
+        self::assertInstanceOf(InvokableController::class, $controller);
+        self::assertSame("Hello, PHP 8.5 [leaf]!", $controller->handle($leaf, 'PHP 8.5'));
+    }
+
+    // =========================================================================
+    // Step 2: パラメータ解決の優先順位・専用例外・循環参照検知
+    // =========================================================================
+
+    public function testResolvesParametersWithPriorityExplicitThenContainerThenDefault(): void
+    {
+        // TODO: ServiceWithOptionalAndPrimitive::class を使い、
+        //       1) GreetingInterface を bind した状態で ['label' => 'custom'] のみ渡すと、
+        //          greeting はコンテナ解決（HelloGreeting）、limit はデフォルト値（10）になること
+        //       2) ['label' => 'override', 'greeting' => null, 'limit' => 99] を渡すと、
+        //          明示的パラメータがコンテナ解決より優先されること
+        //       をそれぞれ検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testThrowsWhenInitializedSingletonIsResolvedWithParameters(): void
+    {
+        // TODO: ServiceWithOptionalAndPrimitive::class を singleton 登録し、
+        //       1回目を ['label' => 'first'] で解決したあと、
+        //       2回目を ['label' => 'second'] で解決しようとすると ContainerException が投げられることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testThrowsNotInstantiableExceptionForUnboundInterface(): void
+    {
+        // TODO: UnboundInterface::class を make() すると NotInstantiableException が投げられることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testThrowsUnresolvableParameterExceptionForMissingPrimitive(): void
+    {
+        // TODO: 必須の string $label を渡さずに ServiceWithOptionalAndPrimitive::class を make() すると
+        //       UnresolvableParameterException が投げられることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testDetectsCircularDependency(): void
+    {
+        // TODO: CircularA::class（CircularA -> CircularB -> CircularA）を make() すると
+        //       CircularDependencyException が投げられることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    // =========================================================================
+    // Step 3: メソッドインジェクション (call)
+    // =========================================================================
+
+    public function testCallsClosureWithInjectedDependenciesAndRuntimeParameters(): void
+    {
+        // TODO: GreetingInterface を bind したうえで、
+        //       function (GreetingInterface $greeting, string $target, string $mark = '!'): string
+        //       のクロージャを $container->call(..., ['target' => 'PHP 8.5']) で実行し結果を検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testCallsObjectMethodWithMethodInjection(): void
+    {
+        // TODO: new InvokableController(new HelloGreeting()) を用意し、
+        //       $container->call([$controller, 'handle'], ['name' => 'DI', 'suffix' => '?'])
+        //       で LeafDependency が自動注入され期待文字列が返ることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    public function testCallsClassMethodByResolvingTargetObjectFromContainer(): void
+    {
+        // TODO: GreetingInterface を bind したうえで、
+        //       $container->call([InvokableController::class, 'handle'], ['name' => 'Container'])
+        //       でターゲット自身もコンテナから解決して実行できることを検証する
+        $this->markTestIncomplete('TODO');
+    }
+
+    // =========================================================================
+    // Step 4: 第1章クラスとの統合検証（手動 DI との比較）
+    // =========================================================================
+
+    public function testAutowiresChapter01MonthlySalesReportGenerator(): void
+    {
+        // TODO: 第1章の 4 つのインターフェース（OrderProviderInterface, ReportStorageInterface,
+        //       NotifierInterface, ClockInterface）にテスト用の匿名実装を instance() 登録し、
+        //       MonthlySalesReportGenerator::class を make() で自動組み立てして
+        //       call([$generator, 'generate'], ['yearMonth' => '2026-12', 'formatter' => new CsvReportFormatter()])
+        //       が成功することを検証する
+        $this->markTestIncomplete('TODO');
+    }
+}
