@@ -109,11 +109,11 @@ final class MiniContainerTest extends TestCase
     public function testResolvesParametersWithPriorityExplicitThenContainerThenDefault(): void
     {
         // ServiceWithOptionalAndPrimitive::class を使い、
-        //       1) GreetingInterface を bind した状態で ['label' => 'custom'] のみ渡すと、
-        //          greeting はコンテナ解決（HelloGreeting）、limit はデフォルト値（10）になること
-        //       2) ['label' => 'override', 'greeting' => null, 'limit' => 99] を渡すと、
-        //          明示的パラメータがコンテナ解決より優先されること
-        //       をそれぞれ検証する
+        // 1) GreetingInterface を bind した状態で ['label' => 'custom'] のみ渡すと、
+        //    greeting はコンテナ解決（HelloGreeting）、limit はデフォルト値（10）になること
+        // 2) ['label' => 'override', 'greeting' => null, 'limit' => 99] を渡すと、
+        //    明示的パラメータがコンテナ解決より優先されること
+        // をそれぞれ検証する
         $container = new MiniContainer();
         $container->bind(GreetingInterface::class, HelloGreeting::class);
         $service = $container->make(ServiceWithOptionalAndPrimitive::class, ['label' => 'custom']);
@@ -134,8 +134,8 @@ final class MiniContainerTest extends TestCase
     public function testThrowsWhenInitializedSingletonIsResolvedWithParameters(): void
     {
         // ServiceWithOptionalAndPrimitive::class を singleton 登録し、
-        //       1回目を ['label' => 'first'] で解決したあと、
-        //       2回目を ['label' => 'second'] で解決しようとすると ContainerException が投げられることを検証する
+        // 1回目を ['label' => 'first'] で解決したあと、
+        // 2回目を ['label' => 'second'] で解決しようとすると ContainerException が投げられることを検証する
         $container = new MiniContainer();
         $container->singleton(ServiceWithOptionalAndPrimitive::class);
         $container->make(ServiceWithOptionalAndPrimitive::class, ['label' => 'first']);
@@ -154,7 +154,7 @@ final class MiniContainerTest extends TestCase
     public function testThrowsUnresolvableParameterExceptionForMissingPrimitive(): void
     {
         // 必須の string $label を渡さずに ServiceWithOptionalAndPrimitive::class を make() すると
-        //       UnresolvableParameterException が投げられることを検証する
+        // UnresolvableParameterException が投げられることを検証する
         $container = new MiniContainer();
         $container->bind(GreetingInterface::class, HelloGreeting::class);
         $this->expectException(UnresolvableParameterException::class);
@@ -164,7 +164,7 @@ final class MiniContainerTest extends TestCase
     public function testDetectsCircularDependency(): void
     {
         // CircularA::class（CircularA -> CircularB -> CircularA）を make() すると
-        //       CircularDependencyException が投げられることを検証する
+        // CircularDependencyException が投げられることを検証する
         $container = new MiniContainer();
         $this->expectException(CircularDependencyException::class);
         $container->make(CircularA::class);
@@ -176,26 +176,44 @@ final class MiniContainerTest extends TestCase
 
     public function testCallsClosureWithInjectedDependenciesAndRuntimeParameters(): void
     {
-        // TODO: GreetingInterface を bind したうえで、
-        //       function (GreetingInterface $greeting, string $target, string $mark = '!'): string
-        //       のクロージャを $container->call(..., ['target' => 'PHP 8.5']) で実行し結果を検証する
-        $this->markTestIncomplete('TODO');
+        // GreetingInterface を bind したうえで、
+        // function (GreetingInterface $greeting, string $target, string $mark = '!'): string
+        // のクロージャを $container->call(..., ['target' => 'PHP 8.5']) で実行し結果を検証する
+        $container = new MiniContainer();
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $result = $container->call(
+            static function (GreetingInterface $greeting, string $target, string $mark = '!') : string {
+                return $greeting->greet($target) . $mark;
+            },
+            ['target' => 'PHP 8.5']
+        );
+
+        self::assertSame('Hello, PHP 8.5!', $result);
     }
 
     public function testCallsObjectMethodWithMethodInjection(): void
     {
-        // TODO: new InvokableController(new HelloGreeting()) を用意し、
-        //       $container->call([$controller, 'handle'], ['name' => 'DI', 'suffix' => '?'])
-        //       で LeafDependency が自動注入され期待文字列が返ることを検証する
-        $this->markTestIncomplete('TODO');
+        // new InvokableController(new HelloGreeting()) を用意し、
+        // $container->call([$controller, 'handle'], ['name' => 'DI', 'suffix' => '?'])
+        // で LeafDependency が自動注入され期待文字列が返ることを検証する
+        $container = new MiniContainer();
+        $container->bind(LeafDependency::class);
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $controller = new InvokableController(new HelloGreeting());
+        $result = $container->call([$controller, 'handle'], ['name' => 'DI', 'suffix' => '?']);
+        self::assertSame('Hello, DI [leaf]?', $result);
     }
 
     public function testCallsClassMethodByResolvingTargetObjectFromContainer(): void
     {
-        // TODO: GreetingInterface を bind したうえで、
-        //       $container->call([InvokableController::class, 'handle'], ['name' => 'Container'])
-        //       でターゲット自身もコンテナから解決して実行できることを検証する
-        $this->markTestIncomplete('TODO');
+        // GreetingInterface を bind したうえで、
+        // $container->call([InvokableController::class, 'handle'], ['name' => 'Container'])
+        // でターゲット自身もコンテナから解決して実行できることを検証する
+        $container = new MiniContainer();
+        $container->bind(LeafDependency::class);
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $result = $container->call([InvokableController::class, 'handle'], ['name' => 'Container']);
+        self::assertSame('Hello, Container [leaf]!', $result);
     }
 
     // =========================================================================

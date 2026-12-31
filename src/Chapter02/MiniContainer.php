@@ -9,8 +9,11 @@ use App\Chapter02\Exception\ContainerException;
 use App\Chapter02\Exception\NotInstantiableException;
 use App\Chapter02\Exception\UnresolvableParameterException;
 use Closure;
+use InvalidArgumentException;
 use LogicException;
 use ReflectionClass;
+use ReflectionFunction;
+use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
 
@@ -255,9 +258,31 @@ final class MiniContainer
      */
     public function call(callable|array $target, array $parameters = []): mixed
     {
-        // TODO:
         // - array の場合は [0] が文字列（class-string）なら $this->make($target[0]) でインスタンス化する
         // - ReflectionMethod / ReflectionFunction を取得して引数を解決・実行する
-        throw new LogicException('TODO: implement MiniContainer::call()');
+        if (is_array($target)) {
+            $targetObject = is_string($target[0]) ? $this->make($target[0]) : $target[0];
+            if (!is_string($target[1])) {
+                throw new InvalidArgumentException();
+            }
+            $reflector = new ReflectionMethod($targetObject, $target[1]);
+            $dependencies = [];
+            foreach ($reflector->getParameters() as $parameter) {
+                $dependencies[] = $this->resolveParameter($parameter, $parameters);
+            }
+            return $reflector->invokeArgs($targetObject, $dependencies);
+        }
+
+        if ($target instanceof Closure || is_callable($target)) {
+            $closure = $target instanceof Closure ? $target : $target(...);
+            $reflector = new ReflectionFunction($closure);
+            $dependencies = [];
+            foreach ($reflector->getParameters() as $parameter) {
+                $dependencies[] = $this->resolveParameter($parameter, $parameters);
+            }
+            return $reflector->invokeArgs($dependencies);
+        }
+
+        throw new InvalidArgumentException();
     }
 }
