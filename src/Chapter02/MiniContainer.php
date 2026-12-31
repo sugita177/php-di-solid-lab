@@ -10,7 +10,6 @@ use App\Chapter02\Exception\NotInstantiableException;
 use App\Chapter02\Exception\UnresolvableParameterException;
 use Closure;
 use InvalidArgumentException;
-use LogicException;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionMethod;
@@ -121,7 +120,7 @@ final class MiniContainer
                 sprintf('Cannot resolve initialized singleton [%s] with parameters.', $abstract)
             );
         }
-        if ($hasInstanceCashe && $parameters === []) {
+        if ($hasInstanceCashe) {
             return $this->instances[$abstract];
         }
 
@@ -192,10 +191,7 @@ final class MiniContainer
                 return $reflector->newInstance();
             }
 
-            $dependencies = [];
-            foreach ($constructor->getParameters() as $parameter) {
-                $dependencies[] = $this->resolveParameter($parameter, $parameters);
-            }
+            $dependencies = $this->resolveParameters($constructor->getParameters(), $parameters);
             return $reflector->newInstanceArgs($dependencies);
 
         } finally {
@@ -251,6 +247,20 @@ final class MiniContainer
     }
 
     /**
+     * @param list<ReflectionParameter> $reflectionParameters 
+     * @param array<string, mixed> $parameters
+     * @return list<mixed>
+     */
+    private function resolveParameters(array $reflectionParameters, array $parameters): array
+    {
+        $dependencies = [];
+        foreach ($reflectionParameters as $parameter) {
+            $dependencies[] = $this->resolveParameter($parameter, $parameters);
+        }
+        return $dependencies;
+    }
+
+    /**
      * メソッドまたはクロージャの引数をコンテナで解決して実行する（メソッドインジェクション）。
      *
      * @param callable|array{0: object|class-string, 1: string} $target
@@ -262,27 +272,14 @@ final class MiniContainer
         // - ReflectionMethod / ReflectionFunction を取得して引数を解決・実行する
         if (is_array($target)) {
             $targetObject = is_string($target[0]) ? $this->make($target[0]) : $target[0];
-            if (!is_string($target[1])) {
-                throw new InvalidArgumentException();
-            }
             $reflector = new ReflectionMethod($targetObject, $target[1]);
-            $dependencies = [];
-            foreach ($reflector->getParameters() as $parameter) {
-                $dependencies[] = $this->resolveParameter($parameter, $parameters);
-            }
+            $dependencies = $this->resolveParameters($reflector->getParameters(), $parameters);
             return $reflector->invokeArgs($targetObject, $dependencies);
         }
 
-        if ($target instanceof Closure || is_callable($target)) {
-            $closure = $target instanceof Closure ? $target : $target(...);
-            $reflector = new ReflectionFunction($closure);
-            $dependencies = [];
-            foreach ($reflector->getParameters() as $parameter) {
-                $dependencies[] = $this->resolveParameter($parameter, $parameters);
-            }
-            return $reflector->invokeArgs($dependencies);
-        }
-
-        throw new InvalidArgumentException();
+        $closure = $target instanceof Closure ? $target : $target(...);
+        $reflector = new ReflectionFunction($closure);
+        $dependencies = $this->resolveParameters($reflector->getParameters(), $parameters);
+        return $reflector->invokeArgs($dependencies);
     }
 }

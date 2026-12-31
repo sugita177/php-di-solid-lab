@@ -4,11 +4,25 @@ declare(strict_types=1);
 
 namespace Tests\Chapter02;
 
+use App\Chapter01\Application\GeneratedReport;
+use App\Chapter01\Application\MonthlySalesReportGenerator;
+use App\Chapter01\Contract\ClockInterface;
+use App\Chapter01\Contract\NotifierInterface;
+use App\Chapter01\Contract\OrderProviderInterface;
+use App\Chapter01\Contract\ReportFormatterInterface;
+use App\Chapter01\Contract\ReportStorageInterface;
+use App\Chapter01\Domain\OrderStatus;
+use App\Chapter01\Domain\Order;
+use App\Chapter01\Domain\ReportDestination;
+use App\Chapter01\Domain\SalesReport;
+use App\Chapter01\Domain\SalesReportCalculator;
+use App\Chapter01\Infrastructure\CsvReportFormatter;
 use App\Chapter02\Exception\CircularDependencyException;
 use App\Chapter02\Exception\ContainerException;
 use App\Chapter02\Exception\NotInstantiableException;
 use App\Chapter02\Exception\UnresolvableParameterException;
 use App\Chapter02\MiniContainer;
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Tests\Chapter02\Fixtures\CircularA;
 use Tests\Chapter02\Fixtures\GreetingInterface;
@@ -222,11 +236,95 @@ final class MiniContainerTest extends TestCase
 
     public function testAutowiresChapter01MonthlySalesReportGenerator(): void
     {
-        // TODO: 第1章の 4 つのインターフェース（OrderProviderInterface, ReportStorageInterface,
-        //       NotifierInterface, ClockInterface）にテスト用の匿名実装を instance() 登録し、
-        //       MonthlySalesReportGenerator::class を make() で自動組み立てして
-        //       call([$generator, 'generate'], ['yearMonth' => '2026-12', 'formatter' => new CsvReportFormatter()])
-        //       が成功することを検証する
-        $this->markTestIncomplete('TODO');
+        // 第1章の 4 つのインターフェース（OrderProviderInterface, ReportStorageInterface,
+        // NotifierInterface, ClockInterface）にテスト用の匿名実装を instance() 登録し、
+        // MonthlySalesReportGenerator::class を make() で自動組み立てして
+        // call([$generator, 'generate'], ['yearMonth' => '2026-12', 'formatter' => new CsvReportFormatter()])
+        // が成功することを検証する
+
+        // Arrange: スタブ（入力を返す代役）を用意
+        $orderProvider = new class implements OrderProviderInterface {
+            /** @return list<Order> */
+            public function getByMonth(string $yearMonth): array
+            {
+                return [new Order(OrderStatus::Completed, 10_000, true, 'books')];
+            }
+        };
+        $fixedNow = new DateTimeImmutable('2026-12-14 10:20:30');
+        $clock = new class ($fixedNow) implements ClockInterface {
+            public function __construct(private readonly DateTimeImmutable $now)
+            {
+            }
+
+            public function now(): DateTimeImmutable
+            {
+                return $this->now;
+            }
+        };
+
+        $notifier = new class implements NotifierInterface {
+            public int $callCount = 0;
+            public ?SalesReport $notifiedReport = null;
+            public ?ReportDestination $notifiedDestination = null;
+
+            public function notifyReportGenerated(SalesReport $report, ReportDestination $destination): void
+            {
+                $this->callCount++;
+                $this->notifiedReport = $report;
+                $this->notifiedDestination = $destination;
+            }
+        };
+
+        // Arrange: スパイ兼フェイク（呼ばれた引数・回数を記録する代役）を用意
+        $storage = new class implements ReportStorageInterface {
+            public ?string $savedYearMonth = null;
+            public ?DateTimeImmutable $savedAt = null;
+            public ?string $savedExtension = null;
+            public ?string $savedContents = null;
+
+            public function save(
+                string $yearMonth,
+                DateTimeImmutable $generatedAt,
+                string $extension,
+                string $contents,
+            ): ReportDestination {
+                $this->savedYearMonth = $yearMonth;
+                $this->savedAt = $generatedAt;
+                $this->savedExtension = $extension;
+                $this->savedContents = $contents;
+
+                return new ReportDestination(sprintf('/fake/%s_%s.%s', $yearMonth, $generatedAt->format('Ymd_His'), $extension));
+            }
+        };
+
+        $container = new MiniContainer();
+        $container->instance(OrderProviderInterface::class, $orderProvider);
+        $container->instance(ClockInterface::class, $clock);
+        $container->instance(NotifierInterface::class, $notifier);
+        $container->instance(ReportStorageInterface::class, $storage);
+        $container->bind(SalesReportCalculator::class);
+        $generator = $container->make(MonthlySalesReportGenerator::class);
+        
+        // Act:
+        $result = $container->call(
+            [$generator, 'generate'],
+            ['yearMonth' => '2026-12', 'formatter' => new CsvReportFormatter()]
+        );
+
+        // Assert:
+        self::assertInstanceOf(GeneratedReport::class, $result);
+        self::assertSame('2026-12', $result->report->yearMonth);
+        self::assertSame(1, $result->report->orderCount);
+        self::assertSame(9_000, $result->report->subtotal);
+        self::assertSame(900, $result->report->tax);
+        self::assertSame(9_900, $result->report->grandTotal);
+        self::assertEquals(new ReportDestination('/fake/2026-12_20261214_102030.csv'), $result->destination);
+        self::assertSame(1, $notifier->callCount);
+        self::assertSame($result->report, $notifier->notifiedReport); 
+        self::assertEquals(new ReportDestination('/fake/2026-12_20261214_102030.csv'), $notifier->notifiedDestination);
+        self::assertSame('2026-12', $storage->savedYearMonth);
+        self::assertSame($fixedNow, $storage->savedAt);
+        self::assertSame('csv', $storage->savedExtension);
+        self::assertNotEmpty($storage->savedContents);
     }
 }
