@@ -17,7 +17,6 @@ use ReflectionParameter;
 /**
  * Pure PHP で実装するミニ DI コンテナ（オートワイヤリング + メソッドインジェクション）。
  *
- * TODO: 以下を段階的に実装してください。
  * 1. バインディング管理:
  *    - `bind`: 毎回新しいインスタンスを生成する登録
  *    - `singleton`: 初回のみ生成し、以降は同じインスタンスを共有する登録
@@ -42,7 +41,11 @@ final class MiniContainer
     /** @var array<string, array{concrete: Closure|string, shared: bool}> */
     private array $bindings = [];
 
-    /** @var array<string, object> */
+    /**
+    * 共有インスタンス（singleton / instance() 登録分）のキャッシュ。
+    *
+    * @var array<string, object>
+    */
     private array $instances = [];
 
     /**

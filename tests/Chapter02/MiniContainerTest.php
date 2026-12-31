@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Tests\Chapter02;
 
+use App\Chapter02\Exception\CircularDependencyException;
+use App\Chapter02\Exception\ContainerException;
+use App\Chapter02\Exception\NotInstantiableException;
+use App\Chapter02\Exception\UnresolvableParameterException;
 use App\Chapter02\MiniContainer;
 use PHPUnit\Framework\TestCase;
+use Tests\Chapter02\Fixtures\CircularA;
 use Tests\Chapter02\Fixtures\GreetingInterface;
 use Tests\Chapter02\Fixtures\HelloGreeting;
 use Tests\Chapter02\Fixtures\InvokableController;
 use Tests\Chapter02\Fixtures\LeafDependency;
 use Tests\Chapter02\Fixtures\MidDependency;
+use Tests\Chapter02\Fixtures\ServiceWithOptionalAndPrimitive;
 use Tests\Chapter02\Fixtures\TopService;
+use Tests\Chapter02\Fixtures\UnboundInterface;
+use UnderflowException;
 
 /**
  * MiniContainer の単体テスト。
@@ -100,41 +108,66 @@ final class MiniContainerTest extends TestCase
 
     public function testResolvesParametersWithPriorityExplicitThenContainerThenDefault(): void
     {
-        // TODO: ServiceWithOptionalAndPrimitive::class を使い、
+        // ServiceWithOptionalAndPrimitive::class を使い、
         //       1) GreetingInterface を bind した状態で ['label' => 'custom'] のみ渡すと、
         //          greeting はコンテナ解決（HelloGreeting）、limit はデフォルト値（10）になること
         //       2) ['label' => 'override', 'greeting' => null, 'limit' => 99] を渡すと、
         //          明示的パラメータがコンテナ解決より優先されること
         //       をそれぞれ検証する
-        $this->markTestIncomplete('TODO');
+        $container = new MiniContainer();
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $service = $container->make(ServiceWithOptionalAndPrimitive::class, ['label' => 'custom']);
+        $serviceOverridden = $container->make(
+            ServiceWithOptionalAndPrimitive::class,
+            ['label' => 'override', 'greeting' => null, 'limit' => 99]
+        );
+
+        self::assertSame('custom', $service->label);
+        self::assertInstanceOf(HelloGreeting::class, $service->greeting);
+        self::assertSame(10, $service->limit);
+
+        self::assertSame('override', $serviceOverridden->label);
+        self::assertSame(null, $serviceOverridden->greeting);
+        self::assertSame(99, $serviceOverridden->limit);
     }
 
     public function testThrowsWhenInitializedSingletonIsResolvedWithParameters(): void
     {
-        // TODO: ServiceWithOptionalAndPrimitive::class を singleton 登録し、
+        // ServiceWithOptionalAndPrimitive::class を singleton 登録し、
         //       1回目を ['label' => 'first'] で解決したあと、
         //       2回目を ['label' => 'second'] で解決しようとすると ContainerException が投げられることを検証する
-        $this->markTestIncomplete('TODO');
+        $container = new MiniContainer();
+        $container->singleton(ServiceWithOptionalAndPrimitive::class);
+        $container->make(ServiceWithOptionalAndPrimitive::class, ['label' => 'first']);
+        $this->expectException(ContainerException::class);
+        $container->make(ServiceWithOptionalAndPrimitive::class, ['label' => 'second']);
     }
 
     public function testThrowsNotInstantiableExceptionForUnboundInterface(): void
     {
-        // TODO: UnboundInterface::class を make() すると NotInstantiableException が投げられることを検証する
-        $this->markTestIncomplete('TODO');
+        // UnboundInterface::class を make() すると NotInstantiableException が投げられることを検証する
+        $container = new MiniContainer();
+        $this->expectException(NotInstantiableException::class);
+        $container->make(UnboundInterface::class);
     }
 
     public function testThrowsUnresolvableParameterExceptionForMissingPrimitive(): void
     {
-        // TODO: 必須の string $label を渡さずに ServiceWithOptionalAndPrimitive::class を make() すると
+        // 必須の string $label を渡さずに ServiceWithOptionalAndPrimitive::class を make() すると
         //       UnresolvableParameterException が投げられることを検証する
-        $this->markTestIncomplete('TODO');
+        $container = new MiniContainer();
+        $container->bind(GreetingInterface::class, HelloGreeting::class);
+        $this->expectException(UnresolvableParameterException::class);
+        $container->make(ServiceWithOptionalAndPrimitive::class, ['limit' => 1]);
     }
 
     public function testDetectsCircularDependency(): void
     {
-        // TODO: CircularA::class（CircularA -> CircularB -> CircularA）を make() すると
+        // CircularA::class（CircularA -> CircularB -> CircularA）を make() すると
         //       CircularDependencyException が投げられることを検証する
-        $this->markTestIncomplete('TODO');
+        $container = new MiniContainer();
+        $this->expectException(CircularDependencyException::class);
+        $container->make(CircularA::class);
     }
 
     // =========================================================================
