@@ -9,7 +9,7 @@ use App\Chapter02\Exception\ContainerException;
 use App\Chapter02\Exception\NotInstantiableException;
 use App\Chapter02\Exception\UnresolvableParameterException;
 use Closure;
-use LogicException;
+use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionFunction;
 use ReflectionMethod;
@@ -53,6 +53,28 @@ final class HookableContainer
      * - rebinding 用フック配列（型名キー）
      */
 
+    /** @var list<Closure(string, array<string, mixed>, self): void> */
+    private array $globalBeforeResolvingCallbacks = [];
+
+    /** @var array<string, list<Closure(string, array<string, mixed>, self): void>> */
+    private array $beforeResolvingCallbacks = [];
+
+    /** @var list<Closure(object, self): void> */
+    private array $globalResolvingCallbacks = [];
+
+    /** @var array<string, list<Closure(object, self): void>> */
+    private array $resolvingCallbacks = [];
+
+    /** @var list<Closure(object, self): void> */
+    private array $globalAfterResolvingCallbacks = [];
+
+    /** @var array<string, list<Closure(object, self): void>> */
+    private array $afterResolvingCallbacks = [];
+
+    /** @var array<string, list<Closure(object): void>> */
+    private array $rebindingCallbacks = [];
+    
+
     /**
      * @param Closure(self, array<string, mixed>): object|class-string|null $concrete
      */
@@ -64,10 +86,16 @@ final class HookableContainer
         ];
         unset($this->instances[$abstract]);
 
-        // TODO (rebinding):
+        // (rebinding):
         // すでに $this->resolved[$abstract] が true であれば、
         // 新しく解決したインスタンス（$this->make($abstract)）を引数に rebinding コールバックを発火させる。
         // （注意: 初回登録やまだ一度も解決されていない状態では発火しないこと！）
+        if (isset($this->resolved[$abstract]) && isset($this->rebindingCallbacks[$abstract])) {
+            $instance = $this->make($abstract);
+            foreach ($this->rebindingCallbacks[$abstract] as $callback) {
+                $callback($instance);
+            }
+        }
     }
 
     /**
@@ -82,9 +110,16 @@ final class HookableContainer
     {
         $this->instances[$abstract] = $instance;
 
-        // TODO (rebinding):
+        // (rebinding):
         // すでに $this->resolved[$abstract] が true（再登録）であれば rebinding コールバックを発火させる。
         // そうでない場合は $this->resolved[$abstract] = true; として解決済み扱いにする。
+        if (isset($this->resolved[$abstract]) && isset($this->rebindingCallbacks[$abstract])) {
+            foreach ($this->rebindingCallbacks[$abstract] as $callback) {
+                $callback($instance);
+            }
+        }
+
+        $this->resolved[$abstract] = true;
     }
 
     public function has(string $abstract): bool
@@ -103,8 +138,19 @@ final class HookableContainer
      */
     public function beforeResolving(Closure|string $abstractOrCallback, ?Closure $callback = null): void
     {
-        // TODO: グローバル用と型指定用を分けて登録する
-        throw new LogicException('TODO: implement HookableContainer::beforeResolving()');
+        // グローバル用と型指定用を分けて登録する
+        if ($abstractOrCallback instanceof Closure) {
+            $this->globalBeforeResolvingCallbacks[] = $abstractOrCallback;
+        }
+
+        if (is_string($abstractOrCallback)) {
+            if (is_null($callback)) {
+                throw new InvalidArgumentException(
+                    sprintf('Callback is required when registering a hook for [%s].', $abstractOrCallback)
+                );
+            }
+            $this->beforeResolvingCallbacks[$abstractOrCallback][] = $callback;
+        }
     }
 
     /**
@@ -115,8 +161,19 @@ final class HookableContainer
      */
     public function resolving(Closure|string $abstractOrCallback, ?Closure $callback = null): void
     {
-        // TODO: グローバル用と型指定用を分けて登録する
-        throw new LogicException('TODO: implement HookableContainer::resolving()');
+        // グローバル用と型指定用を分けて登録する
+        if ($abstractOrCallback instanceof Closure) {
+            $this->globalResolvingCallbacks[] = $abstractOrCallback;
+        }
+
+        if (is_string($abstractOrCallback)) {
+            if (is_null($callback)) {
+                throw new InvalidArgumentException(
+                    sprintf('Callback is required when registering a hook for [%s].', $abstractOrCallback)
+                );
+            }
+            $this->resolvingCallbacks[$abstractOrCallback][] = $callback;
+        }    
     }
 
     /**
@@ -127,8 +184,19 @@ final class HookableContainer
      */
     public function afterResolving(Closure|string $abstractOrCallback, ?Closure $callback = null): void
     {
-        // TODO: グローバル用と型指定用を分けて登録する
-        throw new LogicException('TODO: implement HookableContainer::afterResolving()');
+        // グローバル用と型指定用を分けて登録する
+        if ($abstractOrCallback instanceof Closure) {
+            $this->globalAfterResolvingCallbacks[] = $abstractOrCallback;
+        }
+
+        if (is_string($abstractOrCallback)) {
+            if (is_null($callback)) {
+                throw new InvalidArgumentException(
+                    sprintf('Callback is required when registering a hook for [%s].', $abstractOrCallback)
+                );
+            }
+            $this->afterResolvingCallbacks[$abstractOrCallback][] = $callback;
+        }    
     }
 
     /**
@@ -138,8 +206,8 @@ final class HookableContainer
      */
     public function rebinding(string $abstract, Closure $callback): void
     {
-        // TODO: $abstract ごとにコールバックを登録する
-        throw new LogicException('TODO: implement HookableContainer::rebinding()');
+        // $abstract ごとにコールバックを登録する
+        $this->rebindingCallbacks[$abstract][] = $callback;
     }
 
     /**
@@ -161,11 +229,20 @@ final class HookableContainer
             return $this->instances[$abstract];
         }
 
-        // TODO (beforeResolving):
+        // (beforeResolving):
         // 解決開始前フックを発火する（型指定 -> グローバルの順）。
         // ヒント: $concrete だけでなく $abstract（インターフェース名の場合など）も考慮すると良い。
-
         $concrete = $this->bindings[$abstract]['concrete'] ?? $abstract;
+        foreach ($this->beforeResolvingCallbacks as $type => $callbacks) {
+            if ($abstract === $type || is_a($abstract, $type, true) || (is_string($concrete) && is_a($concrete, $type, true))) {
+                foreach ($callbacks as $callback) {
+                    $callback($abstract, $parameters, $this);
+                }
+            }
+        }
+        foreach ($this->globalBeforeResolvingCallbacks as $callback) {
+            $callback($abstract, $parameters, $this);
+        }
 
         $instance = $concrete instanceof Closure
             ? $concrete($this, $parameters)
@@ -176,10 +253,33 @@ final class HookableContainer
             $this->instances[$abstract] = $instance;
         }
 
-        // TODO (resolving / afterResolving / $resolved):
+        // (resolving / afterResolving / $resolved):
         // 1. $this->resolved[$abstract] = true; を記録する
         // 2. resolving フックを発火する（型指定 -> グローバルの順、インターフェース/継承関係も is_a で判定）
         // 3. afterResolving フックを発火する（型指定 -> グローバルの順、インターフェース/継承関係も is_a で判定）
+        $this->resolved[$abstract] = true;
+
+        foreach ($this->resolvingCallbacks as $type => $callbacks) {
+            if ($abstract === $type || is_a($instance, $type, true)) {
+                foreach ($callbacks as $callback) {
+                    $callback($instance, $this);
+                }
+            }
+        }
+        foreach ($this->globalResolvingCallbacks as $callback) {
+            $callback($instance, $this);
+        }
+
+        foreach ($this->afterResolvingCallbacks as $type => $callbacks) {
+            if ($abstract === $type || is_a($instance, $type, true)) {
+                foreach ($callbacks as $callback) {
+                    $callback($instance, $this);
+                }
+            }
+        }
+        foreach ($this->globalAfterResolvingCallbacks as $callback) {
+            $callback($instance, $this);
+        }
 
         return $instance;
     }
